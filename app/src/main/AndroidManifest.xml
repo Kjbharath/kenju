@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:largeHeap="true"
+        android:windowSoftInputMode="adjustResize"
+        android:theme="@style/Theme.Kenju">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Grant linker namespace access to vendor NPU/GPU/OpenCL libs. -->
+        <!-- Qualcomm HTP (NPU / Hexagon DSP) libs -->
+        <uses-native-library android:name="libQnnHtpPrepare.so"           android:required="false" />
+        <uses-native-library android:name="libQnnHtp.so"                   android:required="false" />
+        <uses-native-library android:name="libQnnHtpV81Stub.so"            android:required="false" />
+        <uses-native-library android:name="libQnnHtpV81CalculatorStub.so"  android:required="false" />
+        <uses-native-library android:name="libQnnNetRunDirectV81Stub.so"   android:required="false" />
+        <uses-native-library android:name="libQnnHtpV79Stub.so"            android:required="false" />
+        <uses-native-library android:name="libQnnHtpV79Skel.so"            android:required="false" />
+        <uses-native-library android:name="libQnnHtpNetRunExtensions.so"   android:required="false" />
+        <uses-native-library android:name="libQnnGenAiTransformer.so"      android:required="false" />
+        <uses-native-library android:name="libQnnGenAiTransformerModel.so" android:required="false" />
+
+        <!-- Qualcomm GPU (Adreno OpenCL) libs -->
+        <uses-native-library android:name="libQnnGpu.so"                 android:required="false" />
+        <uses-native-library android:name="libQnnGpuNetRunExtensions.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so"                 android:required="false" />
+        <uses-native-library android:name="libOpenCL_adreno.so"          android:required="false" />
+        <uses-native-library android:name="libOpenCL_system.so"          android:required="false" />
+
+        <!-- QNN shared foundation libs -->
+        <uses-native-library android:name="libQnnSystem.so"              android:required="false" />
+        <uses-native-library android:name="libQnnIr.so"                  android:required="false" />
+
+        <!-- System support libs -->
+        <uses-native-library android:name="libvndksupport.so"            android:required="false" />
+        <uses-native-library android:name="libcdsprpc.so"                android:required="false" />
+        <uses-native-library android:name="libedgetpu_litert.so"         android:required="false" />
+
+        <!-- Kenju WhatsApp Agent Service -->
+        <service
+            android:name=".service.WhatsappAgentService"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Kenju WhatsApp Reply Approval Broadcast Receiver -->
+        <receiver
+            android:name=".receiver.ReplyApprovalReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.example.kenju.ACTION_APPROVE_SEND" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>
