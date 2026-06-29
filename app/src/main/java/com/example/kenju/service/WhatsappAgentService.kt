@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -45,6 +46,54 @@ class WhatsappAgentService : NotificationListenerService() {
 
         Log.i(TAG, "Intercepted WhatsApp message from $title: \"$text\"")
 
+        // Detect if the message was sent by the user
+        var isSentByUser = text.startsWith("You: ", ignoreCase = true) || 
+                           text.startsWith("Me: ", ignoreCase = true)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            if (messages != null && messages.isNotEmpty()) {
+                val lastMessage = messages.lastOrNull() as? Bundle
+                if (lastMessage != null) {
+                    val senderName = lastMessage.getCharSequence("sender")?.toString() ?: ""
+                    if (senderName.equals("You", ignoreCase = true) || senderName.equals("Me", ignoreCase = true)) {
+                        isSentByUser = true
+                    }
+                }
+            }
+        }
+
+        val cleanText = if (isSentByUser) {
+            if (text.startsWith("You: ", ignoreCase = true) || text.startsWith("Me: ", ignoreCase = true)) {
+                text.substring(5).trim()
+            } else {
+                text.trim()
+            }
+        } else {
+            text.trim()
+        }
+
+        if (isSentByUser) {
+            serviceScope.launch {
+                val db = com.example.kenju.data.ChatDatabase.getDatabase(applicationContext)
+                val chatDao = db.chatDao()
+                val userMessage = com.example.kenju.data.CachedMessage(
+                    contactName = title,
+                    sender = "Me",
+                    messageText = cleanText,
+                    timestamp = System.currentTimeMillis()
+                )
+                // Avoid logging duplicates
+                val lastMsg = chatDao.getRecentMessages(title, 1).firstOrNull()
+                if (lastMsg != null && lastMsg.sender == "Me" && lastMsg.messageText == cleanText) {
+                    return@launch
+                }
+                chatDao.insertMessage(userMessage)
+                Log.i(TAG, "Logged outgoing user message: \"$cleanText\" for $title")
+            }
+            return
+        }
+
         // Try to extract the quick reply action from WhatsApp's notification
         val actions = sbn.notification.actions ?: return
         var replyAction: Notification.Action? = null
@@ -82,9 +131,17 @@ class WhatsappAgentService : NotificationListenerService() {
             val incomingMessage = com.example.kenju.data.CachedMessage(
                 contactName = title,
                 sender = title,
-                messageText = text,
+                messageText = cleanText,
                 timestamp = System.currentTimeMillis()
             )
+
+            // Check if this incoming message is already recorded (avoid duplicates from notification updates)
+            val lastMsg = chatDao.getRecentMessages(title, 1).firstOrNull()
+            if (lastMsg != null && lastMsg.sender == title && lastMsg.messageText == cleanText) {
+                Log.d(TAG, "Message already cached. Skipping suggestion.")
+                return@launch
+            }
+
             chatDao.insertMessage(incomingMessage)
 
             // Fetch the profile for this contact
@@ -115,7 +172,7 @@ class WhatsappAgentService : NotificationListenerService() {
             val draft = LlmEngineWrapper.generateResponseSync(prompt).trim()
 
             Log.i(TAG, "NPU Draft generated: \"$draft\"")
-            postSuggestionNotification(title, text, draft, whatsappPendingIntent, resultKey)
+            postSuggestionNotification(title, cleanText, draft, whatsappPendingIntent, resultKey)
         }
     }
 

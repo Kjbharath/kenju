@@ -20,7 +20,13 @@ Beyond basic chat, Kenju features a background **WhatsApp Auto-Drafting Agent** 
   - Listens to incoming WhatsApp notifications.
   - Generates context-aware draft suggestions on the NPU asynchronously using a thread-safe mutex singleton wrapper.
   - Exposes an **"Approve & Send"** quick-action notification card that injects the draft directly back into the WhatsApp notification's `RemoteInput` callback.
-- 🎨 **Jetpack Compose UI:** Material 3 dark-themed chat interface with real-time hardware status metrics (TTFT, TPS, Token Count) and dynamic linear loading indicators.
+  - **Loop-back Prevention:** Smart detection of self-replies to prevent the agent from suggesting responses to your own sent messages.
+- 🗄️ **Local Database & Context History:** Integrates a local SQLite database (Room DB) to store conversational history. The WhatsApp assistant reads up to the last 15 messages for rich context before generating a response draft.
+- ⚙️ **Custom Tone Profiles & Settings:**
+  - A settings pane with a 2x2 grid for selecting custom relationships (e.g., *Friend*, *Family*, *Manager*, *Professional*).
+  - Customizable system prompt rules per-contact to tailor the agent's tone.
+  - Import/backup utility that parses raw WhatsApp text exports (`.txt` files) using a robust regex engine with multiline support, populating the local database instantly.
+- 🎨 **Jetpack Compose UI:** Material 3 dark-themed chat interface with real-time hardware status metrics (TTFT, TPS, Token Count), an animated loading bar for NPU model initialization, and a settings dialog.
 
 ---
 
