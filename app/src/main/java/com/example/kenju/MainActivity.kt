@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                     }
 
                     ChatScreen(
+                        viewModel = viewModel,
                         uiState = uiState,
                         onSendMessage = { viewModel.sendMessage(it) },
                         onAttachImage = { viewModel.attachImage(it) },

@@ -1,6 +1,7 @@
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.ksp)
 }
 
 android {
@@ -82,4 +83,9 @@ dependencies {
 
   // Coil for image loading in Compose
   implementation("io.coil-kt:coil-compose:2.6.0")
+
+  // Room database for WhatsApp Agent chat history and contact profiles
+  implementation("androidx.room:room-runtime:2.7.0")
+  implementation("androidx.room:room-ktx:2.7.0")
+  ksp("androidx.room:room-compiler:2.7.0")
 }

@@ -5,12 +5,19 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.kenju.data.ChatDatabase
+import com.example.kenju.data.ContactProfile
+import com.example.kenju.data.CachedMessage
+import com.example.kenju.util.ChatExportParser
 import com.example.kenju.engine.InferenceMetrics
 import com.example.kenju.engine.LlmEngineWrapper
 import com.example.kenju.media.AudioHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -51,11 +58,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private val engine = LlmEngineWrapper
     private val audioHelper = AudioHelper(application)
+    private val chatDao = ChatDatabase.getDatabase(application).chatDao()
 
     private val _uiState = MutableStateFlow(ChatUiState(
         hardwareInfo = engine.getHardwareInfo()
     ))
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    val contactProfiles: StateFlow<List<ContactProfile>> = chatDao.getAllProfilesFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
         checkPermissions()
@@ -185,6 +196,51 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(
             isNotificationListenerEnabled = enabled
         )
+    }
+
+    fun saveContactProfile(name: String, relationship: String, customRules: String) {
+        viewModelScope.launch {
+            chatDao.insertProfile(ContactProfile(name, relationship, customRules))
+        }
+    }
+
+    fun deleteContactProfile(profile: ContactProfile) {
+        viewModelScope.launch {
+            chatDao.deleteProfile(profile)
+            chatDao.deleteMessagesForContact(profile.name)
+        }
+    }
+
+    fun importChatHistory(uri: Uri, contactName: String, onComplete: (Boolean, Int) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val contentResolver = getApplication<Application>().contentResolver
+                contentResolver.openInputStream(uri)?.use { inputStream ->
+                    val parsedMessages = ChatExportParser.parse(inputStream, contactName)
+                    if (parsedMessages.isNotEmpty()) {
+                        chatDao.bulkInsertMessages(parsedMessages)
+                        // Create profile if none exists
+                        val existing = chatDao.getProfile(contactName)
+                        if (existing == null) {
+                            chatDao.insertProfile(ContactProfile(contactName, "Friend", "Be brief and casual"))
+                        }
+                        onComplete(true, parsedMessages.size)
+                    } else {
+                        onComplete(false, 0)
+                    }
+                } ?: onComplete(false, 0)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to import chat history: ${e.message}", e)
+                onComplete(false, 0)
+            }
+        }
+    }
+
+    fun getCachedMessages(contactName: String, onResult: (List<CachedMessage>) -> Unit) {
+        viewModelScope.launch {
+            val list = chatDao.getRecentMessages(contactName, 50)
+            onResult(list.reversed()) // Return oldest first for chronological viewing
+        }
     }
 
     override fun onCleared() {

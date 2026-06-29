@@ -8,6 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class ReplyApprovalReceiver : BroadcastReceiver() {
 
@@ -22,6 +25,7 @@ class ReplyApprovalReceiver : BroadcastReceiver() {
         val draft = intent.getStringExtra("draft_text") ?: return
         val resultKey = intent.getStringExtra("result_key") ?: return
         val pendingIntent = intent.getParcelableExtra<PendingIntent>("whatsapp_pending_intent") ?: return
+        val contactName = intent.getStringExtra("contact_name") ?: return
 
         Log.i(TAG, "Approving WhatsApp reply draft: \"$draft\"")
 
@@ -40,6 +44,26 @@ class ReplyApprovalReceiver : BroadcastReceiver() {
             // Send the intent back to WhatsApp to dispatch the text
             pendingIntent.send(context, 0, replyIntent)
             Log.i(TAG, "Successfully dispatched quick reply directly to WhatsApp.")
+
+            // Log approved reply to local cache database
+            val db = com.example.kenju.data.ChatDatabase.getDatabase(context.applicationContext)
+            val chatDao = db.chatDao()
+            val pendingResult = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val userReply = com.example.kenju.data.CachedMessage(
+                        contactName = contactName,
+                        sender = "Me",
+                        messageText = draft,
+                        timestamp = System.currentTimeMillis()
+                    )
+                    chatDao.insertMessage(userReply)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to cache approved reply: ${e.message}")
+                } finally {
+                    pendingResult.finish()
+                }
+            }
 
             // Cancel the Kenju suggestion card
             val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

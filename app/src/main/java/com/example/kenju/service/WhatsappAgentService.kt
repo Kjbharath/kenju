@@ -76,8 +76,42 @@ class WhatsappAgentService : NotificationListenerService() {
                 return@launch
             }
 
+            // Save incoming message in database
+            val db = com.example.kenju.data.ChatDatabase.getDatabase(applicationContext)
+            val chatDao = db.chatDao()
+            val incomingMessage = com.example.kenju.data.CachedMessage(
+                contactName = title,
+                sender = title,
+                messageText = text,
+                timestamp = System.currentTimeMillis()
+            )
+            chatDao.insertMessage(incomingMessage)
+
+            // Fetch the profile for this contact
+            val profile = chatDao.getProfile(title)
+            val relationship = profile?.relationship ?: "Friend"
+            val customRules = profile?.customRules ?: "Be brief, casual, and helpful."
+
+            // Fetch the last 15 messages for context
+            val history = chatDao.getRecentMessages(title, 15).reversed()
+            val historyTranscript = history.joinToString(separator = "\n") { msg ->
+                "${msg.sender}: ${msg.messageText}"
+            }
+
             Log.i(TAG, "Drafting response on NPU for WhatsApp notification...")
-            val prompt = "You are a personal assistant. Draft a very brief, natural, context-aware reply to this message from $title: \"$text\". Respond with ONLY the reply, no quotes, headers, or surrounding text."
+            val prompt = """
+                You are a personal AI writing assistant. Help me draft a reply to this WhatsApp conversation.
+                
+                Recipient Relationship Profile: $relationship
+                Instructions: $customRules
+                
+                Recent Conversation History:
+                $historyTranscript
+                
+                Draft a single, brief, natural, context-aware reply to the last message from $title.
+                Output ONLY the raw reply text. Do not include quotes, headers, intros, or markdown.
+            """.trimIndent()
+
             val draft = LlmEngineWrapper.generateResponseSync(prompt).trim()
 
             Log.i(TAG, "NPU Draft generated: \"$draft\"")
@@ -100,6 +134,7 @@ class WhatsappAgentService : NotificationListenerService() {
             putExtra("whatsapp_pending_intent", whatsappPendingIntent)
             putExtra("result_key", resultKey)
             putExtra("draft_text", draft)
+            putExtra("contact_name", sender)
         }
 
         // Flags: mutable to allow remote input insertion, flag_immutable for receiver triggers
